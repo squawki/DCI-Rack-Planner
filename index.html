@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rack Planner - plan a server rack in the browser</title>
+<meta name="description" content="Plan a server rack in the browser: place servers, switches and PDUs by the unit, check power draw on both feeds, then export the plan as a file. No account and no uploads.">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="rack-planner.css">
+</head>
+<body>
+
+<div class="wrap rp" id="rp">
+  <header class="rp-intro">
+    <p class="eyebrow">Tools</p>
+    <h1>Rack Planner</h1>
+    <p class="rp-lede">Lay out a rack by the unit, record what each device does, and see the load on each
+      power feed before anything is ordered. The plan is saved as a file on your machine; nothing placed
+      here is uploaded or stored on this site.</p>
+  </header>
+
+  <div class="rp-toolbar" role="toolbar" aria-label="Plan">
+    <div class="rp-toolbar-group">
+      <button type="button" class="rp-btn" id="rp-undo" title="Undo (Ctrl+Z)" disabled>Undo</button>
+      <button type="button" class="rp-btn" id="rp-redo" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
+    </div>
+    <div class="rp-toolbar-group rp-toolbar-right">
+      <button type="button" class="rp-btn" id="rp-example">Load example</button>
+      <button type="button" class="rp-btn rp-btn-danger" id="rp-new">Reset</button>
+      <button type="button" class="rp-btn" id="rp-import-btn">Import file</button>
+      <input type="file" id="rp-import" accept="application/json,.json" hidden>
+      <button type="button" class="rp-btn" id="rp-import-csv-btn">Import CSV</button>
+      <input type="file" id="rp-import-csv" accept="text/csv,.csv" hidden>
+      <button type="button" class="rp-btn" id="rp-export">Export JSON</button>
+      <button type="button" class="rp-btn" id="rp-csv">Export CSV</button>
+      <button type="button" class="rp-btn" id="rp-csv-cables">Cables CSV</button>
+      <button type="button" class="rp-btn rp-btn-primary" id="rp-print">Print sheet</button>
+    </div>
+  </div>
+
+  <div class="rp-app">
+    <aside class="rp-palette" aria-label="Equipment">
+      <h2 class="rp-h">Equipment</h2>
+      <p class="rp-hint">Drag onto the rack, or press Enter to drop it in the next free space.</p>
+      <div id="rp-palette-list"></div>
+    </aside>
+
+    <section class="rp-stage">
+      <div class="rp-tabs" id="rp-tabs" role="tablist" aria-label="Racks"></div>
+
+      <div class="rp-rackwrap">
+        <div class="rp-rackhdr">
+          <div class="rp-rackname">
+            <label class="rp-field">
+              <span class="sr-only">Rack name</span>
+              <input type="text" id="rp-rack-name" value="Rack A1" aria-label="Rack name">
+            </label>
+          </div>
+          <label class="rp-field rp-field-inline">
+            <span>Units</span>
+            <select id="rp-rack-u">
+              <option value="6">6U wall cabinet</option>
+              <option value="9">9U cabinet</option>
+              <option value="12">12U quarter rack</option>
+              <option value="18">18U half rack</option>
+              <option value="22">22U half rack</option>
+              <option value="24">24U half rack</option>
+              <option value="27">27U three-quarter rack</option>
+              <option value="42" selected>42U full rack</option>
+              <option value="45">45U full rack</option>
+              <option value="48">48U full rack</option>
+            </select>
+          </label>
+          <label class="rp-field rp-field-inline">
+            <span>Feed</span>
+            <select id="rp-rack-amps">
+              <optgroup label="Single phase, 230 V">
+                <option value="6:1">6 A &#183; 1.4 kW</option>
+                <option value="10:1">10 A &#183; 2.3 kW</option>
+                <option value="13:1">13 A &#183; 3.0 kW</option>
+                <option value="16:1" selected>16 A &#183; 3.7 kW</option>
+                <option value="20:1">20 A &#183; 4.6 kW</option>
+                <option value="32:1">32 A &#183; 7.4 kW</option>
+                <option value="63:1">63 A &#183; 14.5 kW</option>
+              </optgroup>
+              <optgroup label="Three phase, 400 V">
+                <option value="16:3">16 A &#183; 11 kW</option>
+                <option value="32:3">32 A &#183; 22 kW</option>
+                <option value="63:3">63 A &#183; 43 kW</option>
+                <option value="100:3">100 A &#183; 69 kW</option>
+                <option value="125:3">125 A &#183; 86 kW</option>
+                <option value="160:3">160 A &#183; 110 kW</option>
+                <option value="200:3">200 A &#183; 138 kW</option>
+                <option value="250:3">250 A &#183; 173 kW</option>
+                <option value="400:3">400 A &#183; 276 kW</option>
+              </optgroup>
+            </select>
+          </label>
+        </div>
+
+        <div class="rp-statline">
+          <input type="search" id="rp-find" class="rp-find" placeholder="Find a device"
+                 aria-label="Find a device in this rack" autocomplete="off">
+          <span class="rp-findn" id="rp-find-n" aria-live="polite"></span>
+          <button type="button" class="rp-btn" id="rp-dup-rack" title="Copy this rack and everything in it">Duplicate</button>
+          <div class="rp-chips" id="rp-status" aria-live="polite"></div>
+        </div>
+
+        <div class="rp-0u" id="rp-0u" aria-label="Equipment mounted outside the unit column"></div>
+
+        <div class="rp-frame" id="rp-frame">
+          <div class="rp-side" id="rp-side-l" aria-label="Vertical mounts, left"></div>
+          <div class="rp-ulabels" id="rp-ulabels" aria-hidden="true"></div>
+          <div class="rp-rack" id="rp-rack" tabindex="0" role="application"
+               aria-label="Rack elevation. Devices can be dragged, or moved with the arrow keys.">
+            <div class="rp-empty" id="rp-empty">Drag equipment here to start</div>
+          </div>
+          <div class="rp-side" id="rp-side-r" aria-label="Vertical mounts, right"></div>
+        </div>
+
+        <p class="rp-tip" id="rp-tip" aria-live="polite"></p>
+      </div>
+
+      <div class="rp-meters" id="rp-meters"></div>
+
+      <div class="rp-cables" id="rp-cables"></div>
+      <div class="rp-racknotes" id="rp-racknotes"></div>
+    </section>
+
+    <aside class="rp-inspector" id="rp-inspector" aria-label="Selected equipment">
+      <h2 class="rp-h">Selected</h2>
+      <div id="rp-inspector-body">
+        <p class="rp-hint">Nothing selected. Click a device in the rack.</p>
+      </div>
+    </aside>
+  </div>
+
+  <section class="rp-storage">
+    <h2>Saved in this browser, not on our server</h2>
+    <p>The working copy is kept in this browser's Local Storage, so a refresh does not lose it. Nothing is
+      sent to or stored on the server. Export downloads a JSON file that can be kept or moved to another
+      machine, and import reads one back.</p>
+  </section>
+
+  <section class="rp-notes">
+    <div>
+      <h2>What it does</h2>
+      <p>Each rack is a grid of units, counted from the bottom. A 2U server takes two units; a blanking
+        plate closes the gap that would otherwise pass air.</p>
+      <p>Every device records a name, what it does, make and model, power draw and ports. Anything the
+        palette lacks can be added as a custom item with its own height, draw and ports.</p>
+      <p>Patch two ports together and the cable records where it goes, its length and a label. That covers
+        power as well as network: a PDU outlet patched to a server's PSU1 records which outlet feeds which
+        supply.</p>
+      <p>A patch panel has a front and a rear at the same position, so a run through it is recorded as the
+        lead in and the lead out. Devices and racks take notes, stamped with a time and a name.</p>
+    </div>
+    <div>
+      <h2>Which rack sizes are covered</h2>
+      <p>Racks are measured by height in units, 6U to 48U. Width is not modelled: a half-width cabinet
+        holds the same units but half the equipment across, so put one device per row and note the width
+        in its name.</p>
+    </div>
+    <div>
+      <h2>How the feeds are counted</h2>
+      <p>A device with two supplies draws its full load from both feeds, since that is what each PDU
+        carries when the other fails. Load is compared with 80 per cent of the circuit rating, the limit
+        a circuit holds continuously. Three-phase carries three times the line current: a 32 A
+        three-phase pair is 22 kW a side, not 7.4.</p>
+      <p>Weight is totalled in kilograms and per square metre over a 600 by 1200 mm footprint, and
+        flagged when the top half is heavier than the bottom. Both are a guide for talking to facilities,
+        not a structural calculation.</p>
+    </div>
+  </section>
+
+  <section class="rp-tips">
+    <h2>Planning a rack</h2>
+    <p class="rp-tips-lede">What usually goes wrong in a rack, and what to check before ordering.</p>
+    <div class="rp-tips-grid">
+      <article>
+        <h3>Put the weight at the bottom</h3>
+        <p>A full 42U rack can weigh more than a tonne. Put UPS units and batteries at the base so the rack stays stable before it is bolted down.</p>
+      </article>
+      <article>
+        <h3>Keep the working height for work</h3>
+        <p>Units 30 to 42 sit at standing height. Keep switches and patch panels there, and leave 1U or 2U spare at the top for the next device.</p>
+      </article>
+      <article>
+        <h3>Blank every open unit</h3>
+        <p>Blanking plates improve cooling efficiency and are required in many facilities. An open unit lets cold air bypass the equipment and return to the plant, so the cooling works harder for the same load.</p>
+      </article>
+      <article>
+        <h3>Plan to 60 per cent, not 80</h3>
+        <p>Each side of a redundant pair already carries the whole load, so 80 per cent is a limit rather than a target. A design at 60 per cent can take the next few servers without a new PDU.</p>
+      </article>
+      <article>
+        <h3>Balance the phases</h3>
+        <p>A three-phase feed is limited by its heaviest leg: usable capacity is three times that leg. Spread single-corded equipment across the phases instead of stacking it on one.</p>
+      </article>
+      <article>
+        <h3>Name for the person who is not there</h3>
+        <p>Put rack, unit and hostname in one string, such as A1-U14-esx-01. Remote hands can then find the device from a ticket instead of a phone call.</p>
+      </article>
+      <article>
+        <h3>Leave cable path, not just space</h3>
+        <p>Allow a 1U manager every 6U to 8U of patching, and about 100 mm each side for vertical managers, which the 600 mm footprint does not show. Without a cable path a full rack cannot be worked on.</p>
+      </article>
+      <article>
+        <h3>Record what will be forgotten</h3>
+        <p>Serial numbers, firmware and the port each cable lands in are known on install day and forgotten within a year. The export outlives the drawing.</p>
+      </article>
+    </div>
+  </section>
+</div>
+
+<div class="rp-modal" id="rp-custom" hidden>
+  <div class="rp-modal-card" role="dialog" aria-modal="true" aria-labelledby="rp-custom-title">
+    <h2 id="rp-custom-title">Custom device</h2>
+    <p class="rp-cfield-note">Add anything the palette does not cover: an 8U server, a tape library, a one-off
+      appliance. It stays in the palette for this plan.</p>
+    <div class="rp-cgrid">
+      <label class="rp-cfield">Name<input id="c-name" placeholder="8U server"></label>
+      <label class="rp-cfield">Units<input id="c-u" type="number" min="1" max="10" value="4"></label>
+    </div>
+    <div class="rp-cgrid">
+      <label class="rp-cfield">Group<select id="c-cat">
+        <option value="servers">Servers</option>
+        <option value="storage">Storage</option>
+        <option value="network">Network</option>
+        <option value="power">Power</option>
+        <option value="access">Accessories</option>
+      </select></label>
+      <label class="rp-cfield">Feeds<select id="c-fed">
+        <option value="ab">A+B</option>
+        <option value="a">A</option>
+        <option value="b">B</option>
+        <option value="none">None</option>
+      </select></label>
+    </div>
+    <div class="rp-cgrid">
+      <label class="rp-cfield">Power W<input id="c-w" type="number" min="0" step="10" value="0"></label>
+      <label class="rp-cfield">Weight kg<input id="c-kg" type="number" min="0" step="0.5" value="0"></label>
+    </div>
+    <label class="rp-cfield">Ports<select id="c-ports"><option value="">None</option></select></label>
+    <div class="rp-modal-actions">
+      <button type="button" class="rp-btn" id="rp-custom-cancel">Cancel</button>
+      <button type="button" class="rp-btn rp-btn-primary" id="rp-custom-ok">Add to palette</button>
+    </div>
+  </div>
+</div>
+
+<div class="rp-modal" id="rp-link" hidden>
+  <div class="rp-modal-card rp-modal-wide" role="dialog" aria-modal="true" aria-labelledby="rp-link-title">
+    <h2 id="rp-link-title">Link a port</h2>
+    <p class="rp-link-from" id="rp-link-from"></p>
+    <input type="search" id="rp-link-search" class="rp-link-search" placeholder="Search rack, device or port" autocomplete="off">
+    <div class="rp-link-list" id="rp-link-list"></div>
+    <div class="rp-link-cable">
+      <label>Cable<input id="rp-cable-type" placeholder="Cat6A"></label>
+      <label>Length m<input id="rp-cable-len" type="number" min="0" step="0.5"></label>
+      <label>Label<input id="rp-cable-label" placeholder="A1-U14-P12"></label>
+    </div>
+    <label class="rp-link-ext">Or somewhere outside the plan<input id="rp-link-ext" placeholder="Meet-me room, rack B3"></label>
+    <div class="rp-modal-actions">
+      <button type="button" class="rp-btn rp-danger" id="rp-link-unlink" hidden>Unlink</button>
+      <button type="button" class="rp-btn" id="rp-link-cancel">Cancel</button>
+      <button type="button" class="rp-btn rp-btn-primary" id="rp-link-ok" disabled>Link</button>
+    </div>
+  </div>
+</div>
+
+<div class="rp-modal" id="rp-modal" hidden>
+  <div class="rp-modal-card" role="dialog" aria-modal="true" aria-labelledby="rp-modal-title" aria-describedby="rp-modal-body">
+    <h2 id="rp-modal-title">Reset the plan?</h2>
+    <p id="rp-modal-body"></p>
+    <div class="rp-modal-actions">
+      <button type="button" class="rp-btn" id="rp-modal-cancel">Cancel</button>
+      <button type="button" class="rp-btn rp-btn-danger" id="rp-modal-ok">Reset</button>
+    </div>
+  </div>
+</div>
+
+<script src="rack-planner.js" defer></script>
+</body>
+</html>
