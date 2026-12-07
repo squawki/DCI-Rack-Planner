@@ -137,8 +137,7 @@ than guessed at. Unknown fields are ignored, values are coerced and clamped on i
 | `Esc` | Deselect, or clear the find box |
 
 ## Licence
-
-Copyright (c) 2026 James Franklin. Licensed under the
+Licensed under the
 [PolyForm Internal Use License 1.0.0](LICENSE).
 
 This is **not** an open-source licence, and the tool is not offered under open-source terms. In
