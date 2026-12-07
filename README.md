@@ -8,17 +8,15 @@ No build step, no dependencies, no server. Open `index.html` and it runs.
 
 ![The planner with the example rack loaded](docs/demo.png)
 
-## Running it
+## Two ways to use it
 
-```
-git clone https://github.com/squawki/DCI-Rack-Planner.git
-cd DCI-Rack-Planner
-python3 -m http.server 8000
-```
+**On the site.** <https://datacentreinfo.com/tools/rack-planner/> runs the current build in any
+browser. Nothing to install, and the plan is kept in that browser.
 
-Then open <http://127.0.0.1:8000/>. Opening `index.html` from disk also works.
-
-In production the tool runs at <https://datacentreinfo.com/tools/rack-planner/>.
+**From this repository.** The tool is four files with no build step and no dependencies:
+`index.html`, `tokens.css`, `rack-planner.css` and `rack-planner.js`. Take them from the repository
+(Code, then Download ZIP, or open a file and use Raw) and open `index.html` in a browser. It runs
+from disk, and the plan is saved in the browser exactly as it is on the site.
 
 ## What it does
 
