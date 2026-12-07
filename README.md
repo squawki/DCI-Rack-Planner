@@ -1,2 +1,2 @@
 # DCI-Rack-Planner
-Open Source Web Tool for Server Rack Planning
+Free Web Tool for Server Rack Planning
