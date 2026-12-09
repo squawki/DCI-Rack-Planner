@@ -27,8 +27,9 @@ from disk, and the plan is saved in the browser exactly as it is on the site.
   height in units and its ports. Anything the palette does not cover can be added as a custom item,
   and it stays in the palette for the rest of the plan.
 - **Power.** Two feeds, A and B, each with its own circuit rating: single-phase 230 V from 6 A to
-  63 A, three-phase 400 V from 16 A to 400 A. A device with two supplies counts at full draw on both
-  feeds, because that is what each side carries when the other fails. Load is measured against 80
+  63 A, three-phase 400 V from 16 A to 400 A. Each PDU carries the share of a device's draw on its
+  own leads, so a dual-corded server shows half on each; the meter also reports what a side would
+  carry if the other failed, which is the number a feed is sized on. Load is measured against 80
   per cent of the circuit rating, the continuous figure a circuit is designed to hold.
 - **Weight.** Totalled in kilograms and per square metre over a 600 × 1200 mm footprint, with a
   warning when the upper half of the rack is heavier than the lower half.

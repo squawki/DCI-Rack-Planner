@@ -412,18 +412,25 @@
     var m = powerOf(r);
     el.meters.innerHTML = '';
 
-    [['a', 'Feed A', m.a], ['b', 'Feed B', m.b]].forEach(function (row) {
-      var pct = m.cap ? row[2] / m.cap : 0;
-      var cls = pct > 1 ? 'over' : (pct > CONT ? 'warn' : '');
+    [['a', 'Feed A', m.a, m.aFail], ['b', 'Feed B', m.b, m.bFail]].forEach(function (row) {
+      var amps = r.volts * m.phases;
+      var now = row[2], fail = Math.max(row[3], row[2]);
+      var pctNow = m.cap ? now / m.cap : 0;
+      var pctFail = m.cap ? fail / m.cap : 0;
+      var cls = pctFail > 1 ? 'over' : (pctFail > CONT ? 'warn' : '');
       var box = document.createElement('div');
       box.className = 'rp-meter';
       box.innerHTML =
         '<h3><span class="rp-dot ' + row[0] + '"></span>' + row[1] + '</h3>' +
-        '<div class="rp-bar ' + cls + '"><i style="width:' + Math.min(100, pct * 100).toFixed(1) + '%"></i></div>' +
-        '<div class="rp-nums"><span><b>' + Math.round(row[2]) + ' W</b> \u00b7 ' +
-          (row[2] / (r.volts * m.phases)).toFixed(1) + ' A' + (m.phases === 3 ? '/ph' : '') + '</span>' +
-        '<span class="muted">' + (pct * 100).toFixed(0) + '% of ' + r.amps + ' A' +
-          (m.phases === 3 ? ' 3-ph' : '') + '</span></div>';
+        '<div class="rp-bar ' + cls + '"><i style="width:' + Math.min(100, pctFail * 100).toFixed(1) + '%"></i></div>' +
+        '<div class="rp-nums"><span><b>' + Math.round(now) + ' W</b> \u00b7 ' +
+          (now / amps).toFixed(1) + ' A' + (m.phases === 3 ? '/ph' : '') + '</span>' +
+        '<span class="muted">' + (pctNow * 100).toFixed(0) + '% of ' + r.amps + ' A' +
+          (m.phases === 3 ? ' 3-ph' : '') + '</span></div>' +
+        (fail > now + 1
+          ? '<div class="rp-fail">' + Math.round(fail) + ' W \u00b7 ' + (fail / amps).toFixed(1) +
+            ' A if ' + (row[0] === 'a' ? 'B' : 'A') + ' fails \u00b7 ' + (pctFail * 100).toFixed(0) + '%</div>'
+          : '');
       el.meters.appendChild(box);
     });
 
@@ -445,17 +452,27 @@
       '<span><b>' + r.devices.length + '</b> items \u00b7 <b>' + freeUnits(r) + 'U</b> free</span>';
     el.meters.appendChild(sum);
 
+    if (m.patchedW > 0 && m.unpatchedN > 0) {
+      var note = document.createElement('p');
+      note.className = 'rp-hint rp-meter-note';
+      note.textContent = 'Outlet links account for ' + Math.round(m.patchedW) + ' W. ' +
+        m.unpatchedN + (m.unpatchedN === 1 ? ' device drawing ' : ' devices drawing ') +
+        Math.round(m.unpatchedW) + ' W ' + (m.unpatchedN === 1 ? 'has' : 'have') +
+        ' no outlet recorded.';
+      el.meters.appendChild(note);
+    }
+
     var alerts = [];
     var feedText = r.amps + ' A ' + (m.phases === 3 ? 'three-phase' : 'single-phase') + ' feed';
-    if (m.a / m.cap > CONT) { alerts.push('Feed A is above the 80% continuous rating of a ' + feedText + '.'); }
-    if (m.b / m.cap > CONT) { alerts.push('Feed B is above the 80% continuous rating of a ' + feedText + '.'); }
+    if (m.aFail / m.cap > CONT) { alerts.push('Feed A is above the 80% rating of a ' + feedText + ' if B fails.'); }
+    if (m.bFail / m.cap > CONT) { alerts.push('Feed B is above the 80% rating of a ' + feedText + ' if A fails.'); }
     var w = weightSplit(r);
     if (w.hi > w.lo && w.hi > 0) {
       alerts.push('More weight sits above the middle of the rack (' + Math.round(w.hi) + ' kg) than below it (' +
         Math.round(w.lo) + ' kg); heavy equipment belongs at the bottom.');
     }
-    if (r.devices.some(function (d) { return d.feeds === 'a'; })) {
-      alerts.push('Some devices are on feed A only, so they stop if that side fails.');
+    if (m.single) {
+      alerts.push('Some devices draw from one feed only, so they stop if that side fails.');
     }
     if (alerts.length) {
       var a = document.createElement('div');
@@ -527,16 +544,56 @@
     return r.u - used;
   }
 
+  /* Two numbers describe a feed and they are not the same. What the outlets carry now is the share on
+     each lead, which is what the PDU table lists. What the feed must survive is the whole draw of
+     everything plugged into it, because the other side may be the one that has failed. A device with
+     no outlet recorded still draws its stated load, so it counts by its feed setting and is named in
+     the meter rather than merged silently into the patched figure. */
   function powerOf(r) {
-    var a = 0, b = 0, tot = 0, kg = 0;
+    var a = 0, b = 0, aFail = 0, bFail = 0, tot = 0, kg = 0;
+    var patchedW = 0, unpatchedW = 0, unpatchedN = 0, single = false;
+    var links = plan.links || [];
+
     r.devices.forEach(function (d) {
       var w = Number(d.watts) || 0;
       tot += w; kg += Number(d.kg) || 0;
-      if (d.feeds === 'a' || d.feeds === 'ab') { a += w; }
-      if (d.feeds === 'b' || d.feeds === 'ab') { b += w; }
+
+      if (isPowerDevice(d)) {
+        if (d.feeds === 'a' || d.feeds === 'ab') { a += w; aFail += w; }
+        if (d.feeds === 'b' || d.feeds === 'ab') { b += w; bFail += w; }
+        return;
+      }
+
+      var sides = { a: 0, b: 0 };
+      links.forEach(function (l) {
+        var end = l.a && l.a.d === d.id ? l.a : (l.b && l.b.d === d.id ? l.b : null);
+        if (!end) { return; }
+        var other = otherEnd(l, end.p);
+        if (!other) { return; }
+        var f = findDevice(other.d);
+        if (!f || !isPdu(f.dev)) { return; }
+        if (f.dev.feeds === 'b') { sides.b++; } else { sides.a++; }
+      });
+
+      var n = sides.a + sides.b;
+      if (n) {
+        var share = w / n;
+        a += sides.a * share; b += sides.b * share;
+        aFail += sides.a ? w : 0; bFail += sides.b ? w : 0;
+        patchedW += w;
+        if (!sides.a || !sides.b) { single = true; }
+      } else {
+        if (d.feeds === 'a' || d.feeds === 'ab') { a += w; aFail += w; }
+        if (d.feeds === 'b' || d.feeds === 'ab') { b += w; bFail += w; }
+        if (w > 0) { unpatchedW += w; unpatchedN++; }
+        if (d.feeds === 'a' || d.feeds === 'b') { single = true; }
+      }
     });
+
     var phases = r.phases === 3 ? 3 : 1;
-    return { a: a, b: b, tot: tot, kg: kg, phases: phases, cap: r.amps * r.volts * phases };
+    return { a: a, b: b, aFail: aFail, bFail: bFail, tot: tot, kg: kg, phases: phases,
+      cap: r.amps * r.volts * phases,
+      patchedW: patchedW, unpatchedW: unpatchedW, unpatchedN: unpatchedN, single: single };
   }
 
   /* ------------------------------------------------------------ inspector */
@@ -1219,11 +1276,20 @@
       var head = document.createElement('div');
       head.className = 'rp-print-head';
       var phaseLoad = function (w) { return (w / (r.volts * m.phases)).toFixed(1); };
+      var feedLine = function (side, now, fail, other) {
+        var s = 'Feed ' + side + ' ' + phaseLoad(now) + ' A now';
+        if (fail > now + 1) {
+          s += ', ' + phaseLoad(fail) + ' A if ' + other + ' fails (' + Math.round(fail / m.cap * 100) + '%)';
+        } else {
+          s += ' (' + Math.round(now / m.cap * 100) + '%)';
+        }
+        return s;
+      };
       head.innerHTML = '<h2>' + esc(r.name) + '</h2><p>' + r.u + 'U \u00b7 ' + r.amps + ' A ' +
         (r.phases === 3 ? 'three-phase' : 'single-phase') + ' \u00b7 ' + (m.tot / 1000).toFixed(2) +
         ' kW \u00b7 ' + Math.round(m.kg) + ' kg<br>' +
-        'Feed A ' + phaseLoad(m.a) + ' A (' + Math.round(m.a / m.cap * 100) + '%) \u00b7 Feed B ' +
-        phaseLoad(m.b) + ' A (' + Math.round(m.b / m.cap * 100) + '%) of ' + r.amps + ' A</p>';
+        feedLine('A', m.a, m.aFail, 'B') + ' \u00b7 ' + feedLine('B', m.b, m.bFail, 'A') +
+        ' of ' + r.amps + ' A</p>';
       block.appendChild(head);
       block.appendChild(elevationFor(r));
       block.appendChild(deviceTableFor(r));
