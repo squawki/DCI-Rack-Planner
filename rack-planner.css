@@ -516,6 +516,12 @@
 }
 .rp-storage p { font-size: 13.5px; line-height: 1.6; color: #33414e; margin: 0; max-width: 840px; }
 
+.rp-source {
+  margin: 10px 2px 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); max-width: 840px;
+}
+.rp-source a { color: var(--accent-deep); text-decoration: underline; text-underline-offset: 2px; }
+.rp-source a:hover { color: var(--ink); }
+
 /* ---------- planning notes ---------- */
 .rp-tips { margin-top: 46px; padding-top: 28px; border-top: 1px solid var(--line); }
 .rp-tips > h2 { font-family: var(--font-head); font-size: 22px; margin: 0 0 4px; letter-spacing: -.01em; }
@@ -555,7 +561,7 @@
   @page { margin: 14mm; }
 
   html, body { background: #fff !important; }
-  .site-header, .site-footer, .search-panel, .rp-intro,
+  .site-header, .site-footer, .search-panel, .topbar, .skip-link, .rp-intro, .rp-source,
   .rp-palette, .rp-inspector, .rp-toolbar, .rp-tabs, .rp-rackhdr, .rp-statline,
   .rp-tip, .rp-notes, .rp-storage, .rp-tips, .rp-cables, .rp-0u, .rp-modal,
   .rp-portadd, .rp-ports, .rp-ports-h { display: none !important; }

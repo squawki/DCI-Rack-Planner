@@ -987,8 +987,13 @@
       });
     });
     if (!p.racks.some(function (r) { return r.id === p.active; })) { p.active = p.racks[0].id; }
+    /* a file can name a device that is no longer in it; a cable to nothing is worse than none */
+    var known = {};
+    p.racks.forEach(function (r) {
+      r.devices.forEach(function (d) { known[d.id] = 1; });
+    });
     p.links = Array.isArray(p.links) ? p.links.filter(function (l) {
-      return l && l.a && l.a.d && l.a.p;
+      return l && l.a && l.a.d && l.a.p && known[l.a.d] && (!l.b || known[l.b.d]);
     }) : [];
     p.links.forEach(function (l) {
       l.type = String(l.type || '');
@@ -1005,6 +1010,7 @@
   function exportJson() {
     var out = {
       format: FORMAT, version: VERSION, exported: new Date().toISOString(),
+      active: plan.active,
       racks: plan.racks, links: plan.links || [], types: plan.types || {}
     };
     var blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
@@ -1271,6 +1277,7 @@
       r.devices.push(d);
     });
     plan.racks = [r]; plan.active = r.id; ui.selected = null;
+    plan.links = [];
     render(); save();
     tip('Loaded an example 42U build');
   }
@@ -1393,21 +1400,24 @@
   /* follow a run out of a port: through the panel's rear face, along the next cable, until it ends
      at a device or leaves the plan */
   function tracePath(end, skipLink) {
-    var steps = [], cur = end, guard = 0, skip = skipLink || null;
+    var steps = [], cur = end, guard = 0, skip = skipLink || null, viaPair = false;
     while (cur && guard++ < 12) {
       var f = findDevice(cur.d);
       if (!f) { steps.push('removed'); break; }
       var port = portById(f.dev, cur.p);
       if (!port) { break; }
       steps.push(f.dev.name + ' ' + port.name);
-      if (port.pair) {
+      /* cross a panel's front and rear once. The pair points both ways, so crossing it on the
+         return hop would step back and forth until the guard stops the walk. */
+      if (port.pair && !viaPair) {
         var mate = portById(f.dev, port.pair);
         if (mate) {
-          steps.push(f.dev.name + ' ' + mate.name);
           cur = { d: cur.d, p: mate.id };
+          viaPair = true;
           continue;
         }
       }
+      viaPair = false;
       var l = linkFor(port.id);
       if (!l || l.id === skip) { break; }
       skip = null;

@@ -54,7 +54,8 @@ export anything worth keeping.
 
 ## File format
 
-`Export JSON` writes `{ format, version, exported, racks, links, types }`. A trimmed export:
+`Export JSON` writes `{ format, version, exported, active, racks, links, types }`. `active` is the id of
+the rack that was open, so a multi-rack plan reopens where it was left. A trimmed export:
 
 ```json
 {
