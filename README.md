@@ -139,14 +139,20 @@ than guessed at. Unknown fields are ignored, values are coerced and clamped on i
 | `Esc` | Deselect, or clear the find box |
 
 ## Licence
-Licensed under the
-[PolyForm Internal Use License 1.0.0](LICENSE).
 
-This is **not** an open-source licence, and the tool is not offered under open-source terms. In
-short: you may use it, copy it and modify it for the internal business operations of your own
-organisation, and it may be hosted on systems reachable only by your own people. You may not
-distribute it, publish it on another site, or pass it on to anyone else, and you may not sublicense
-or resell it. The author runs it at <https://datacentreinfo.com/>.
+Licensed under the [Functional Source License, Version 1.1, Apache 2.0
+future](LICENSE), FSL-1.1-Apache-2.0.
+
+This is **not** an open-source licence, and the tool is not offered under open-source terms. You may
+use, copy, modify and redistribute it for any purpose other than a competing product. Personal use,
+internal business use, teaching, research and consulting for someone who already holds a licence are
+all permitted. A competing use is making the tool available to others in a commercial product or
+service that substitutes for this software, for the directory it runs on, or that offers substantially
+the same functionality. Copies must carry the licence and the copyright notice, and no trademark
+rights are granted.
+
+The version published now may also be used under Apache 2.0 from 9 December 2028, and each later
+version converts two years after its own release.
 
 Contributions are welcome and, if accepted, are licensed to the author under the same terms so they
 can be published on the site.
